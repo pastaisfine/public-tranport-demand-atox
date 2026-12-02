@@ -70,17 +70,41 @@ def load() -> Bundle:
     return joblib.load(C.MODEL_PATH)
 
 
-def _predict_target(base: HistGradientBoostingRegressor, event: HistGradientBoostingRegressor, feats: pl.DataFrame,
-                    target: str) -> np.ndarray:
-    pred = np.clip(base.predict(F.to_matrix(feats, target, "base")), 0, None)
+def _predict_parts(base: HistGradientBoostingRegressor, event: HistGradientBoostingRegressor, feats: pl.DataFrame,
+                   target: str) -> tuple[np.ndarray, np.ndarray]:
+    """(baseline, concert) forecast per row. The concert part is 0 outside the event window."""
+    pred = np.clip(base.predict(F.to_matrix(feats, target, "base")), 0, None).astype(np.float64)
+    concert = np.zeros_like(pred)
     in_event = feats["event_indicator"].to_numpy()
     if in_event.any():
         sub = feats.filter(pl.col("event_indicator"))
         rate = np.clip(event.predict(F.to_matrix(sub, target, "event")), 0, None)
         att = sub["event_attendance"].fill_null(0).to_numpy().astype(np.float64)
-        pred = pred.astype(np.float64)
-        pred[in_event] += rate / EVENT_RATE_SCALE * att
-    return pred
+        concert[in_event] = rate / EVENT_RATE_SCALE * att
+    return pred, concert
+
+
+def _predict_target(base: HistGradientBoostingRegressor, event: HistGradientBoostingRegressor, feats: pl.DataFrame,
+                    target: str) -> np.ndarray:
+    b, c = _predict_parts(base, event, feats, target)
+    return b + c
+
+
+def predict_station_parts(models: Models, feats: pl.DataFrame) -> pl.DataFrame:
+    """Like `predict_stations`, with the entries split into `pred_entries_base` and `pred_entries_event`.
+
+    The PRD 4.3 optimizer needs the split: only the concert part of a crowd can be redirected, the
+    baseline is a station's own normal demand. Same service-hour gating as `predict_stations`;
+    `pred_entries` = base + event.
+    """
+    pb, pc = _predict_parts(models.entries_base, models.entries_event, feats, "entries")
+    px = _predict_target(models.exits_base, models.exits_event, feats, "exits")
+    in_service = feats["in_service"].to_numpy()
+    has_exits = feats["od_exits_available"].to_numpy()
+    pb, pc = np.where(in_service, pb, 0.0), np.where(in_service, pc, 0.0)
+    return feats.with_columns(
+        pl.Series("pred_entries_base", pb), pl.Series("pred_entries_event", pc), pl.Series("pred_entries", pb + pc),
+        pl.Series("pred_exits", np.where(has_exits, px, np.nan)).fill_nan(None))
 
 
 def predict_stations(models: Models, feats: pl.DataFrame) -> pl.DataFrame:

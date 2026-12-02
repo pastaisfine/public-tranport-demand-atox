@@ -46,7 +46,9 @@ TABLE_COLUMNS: dict[str, list[str]] = {
     "station_demand_15min": ["station_id", "service_date", "scenario", "entries", "exits", "event_entries",
                              "event_exits", "est_queue", "est_occupancy", "event_id"],
 }
-DOWNSTREAM = ("operations_log", "allocations", "recommendations", "predictions")
+# Downstream layers: truncated with the data layer because they reference its tables.
+# `walking_paths` is not listed: it has no foreign keys and survives a rebuild (reload it with `atox-opt load-walks`).
+DOWNSTREAM = ("operations_log", "allocations", "recommendations", "optimization_runs", "predictions")
 CHUNK_ROWS = 25_000
 
 

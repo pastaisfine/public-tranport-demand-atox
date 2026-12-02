@@ -1,7 +1,7 @@
 [project]
 name = "atox-data"
 version = "0.1.0"
-description = "PRD 4.1 data layer and PRD 4.2 ML demand forecasting for Klang Valley public transport"
+description = "PRD 4.1 data layer, PRD 4.2 ML demand forecasting and PRD 4.3 passenger-redistribution optimization for Klang Valley public transport"
 authors = [
     { name = "pastaisfine", email = "darrentyw5955@gmail.com" }
 ]
@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.29.0",
     "joblib>=1.6.0",
     "numpy>=2.5.5",
+    "ortools>=9.15.6755",
     "polars>=2.2.0",
     "psycopg[binary]>=3.3.9",
     "python-dotenv>=1.2.4",
@@ -32,9 +33,10 @@ dev = [
 [project.scripts]
 atox-data = "atox_data.cli:main"
 atox-ml = "atox_ml.cli:main"
+atox-opt = "atox_opt.cli:main"
 
 [tool.uv.build-backend]
-module-name = ["atox_data", "atox_ml"]
+module-name = ["atox_data", "atox_ml", "atox_opt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

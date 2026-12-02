@@ -14,9 +14,9 @@ next session can start building the ML layer without rediscovering it. Requireme
   than the SQL views for training.
 - Pipeline (Python 3.13, uv): `uv run atox-data build | migrate | load [--force] | validate | run-all`.
   Tests: `uv run pytest` (38 pass). Validation: `uv run atox-data validate` (20 checks pass).
-- Code: `src/atox_data/` (extract, transform, build, load, validate). Migrations: `db/migrations/001..004`.
+- Code: `src/atox_data/` (extract, transform, build, load, validate). Migrations: `db/migrations/001..007` (005 predictions index, 006 walking paths, 007 optimization runs).
 - `atox-data load` truncates and reloads this layer's tables **and** the downstream tables
-  `predictions`, `recommendations`, `allocations`, `operations_log`. It refuses if those have data
+  `predictions`, `recommendations`, `allocations`, `operations_log`, `optimization_runs`. It refuses if those have data
   unless `--force` is given. Rebuilding the data layer will wipe stored predictions.
 
 ## 2. Ground rules
@@ -124,6 +124,8 @@ An OD pair has no row on a day with zero real trips (treat as zero in all slots)
 | `recommendations` | Optimization / AI layers | congested and alternative station, route, window, suggested passengers, expected reduction, wait, walk, utilisation, reason, assumptions, status |
 | `allocations` | Optimization layer | from/to station, route, slot time, passengers, status |
 | `operations_log` | Dashboard approvals | actor, action, links to recommendation/allocation |
+| `optimization_runs` | Optimization layer (PRD 4.3) | mode, event, parameters, status, full plan as jsonb; `recommendations.run_id` links to it |
+| `walking_paths` | Optimization layer | OpenStreetMap walking distance and path per venue-station and station-station pair; no foreign keys, survives a data-layer reload |
 
 ## 6. How the synthetic data was made
 

@@ -75,6 +75,15 @@ class Forecaster:
         bundle = M.load()
         return cls(bundle, F.load_reference(bundle.station_ids))
 
+    def forecast_window(self, service_date, slot_from: int = 0, slot_to: int = C.SLOTS_PER_DAY,
+                        scenario: str = "historical", override=None):
+        """Forecast any service-day window, baseline and concert part separately (see atox_ml.window).
+
+        `scenario='demo'` includes the synthetic demo event; `live.forecast` never does.
+        """
+        from atox_ml.window import forecast_window
+        return forecast_window(self, service_date, slot_from, slot_to, scenario, override)
+
     def forecast(self, now: datetime | None = None, fetch=W.fetch_forecast) -> Snapshot:
         now = (now or datetime.now(C.TZ)).astimezone(C.TZ)
         start = floor_slot(now)

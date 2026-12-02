@@ -1,4 +1,4 @@
-# atox: data engineering layer (PRD 4.1)
+# atox: data (PRD 4.1), ML forecast (PRD 4.2) and optimization (PRD 4.3) layers
 
 This repository is the data layer for a Klang Valley public transport demand system. It brings together actual Malaysian transport data with synthetic 15-minute demand and stores the combined dataset in a local PostgreSQL database (Docker). See `prd.md` §4.1 for the requirements and `docs/prd_traceability.md` for how each one is met.
 
@@ -35,6 +35,19 @@ uv run atox-ml serve       # http://127.0.0.1:8000/docs -> GET /live-demand -> T
 
 All figures are simulation-based forecasts (the 15-minute ground truth is synthetic). Design, metrics and limitations: `docs/ml_overview.md`.
 
+## Optimization layer (PRD 4.3): redistribute passengers to alternative stations
+
+`src/atox_opt/` takes the ML forecast and the station and line capacities, finds overloaded stations, and uses Google OR-Tools to decide how many people to send to which alternative station in each 15-minute slot, within the walking limit (real OpenStreetMap distances), station and shared-train capacity, operating hours and a cap on how many people crowd control can redirect. It is mounted on the same FastAPI app under `/optimization`.
+
+```bash
+uv run atox-data migrate   # once: adds walking_paths and optimization_runs
+uv run atox-opt load-walks # once: copies the stored OpenStreetMap walking paths into Postgres
+uv run atox-opt serve      # http://127.0.0.1:8000/docs -> optimization -> POST /optimization/runs -> Try it out -> Execute
+uv run atox-opt run --event 100   # the PRD 5.1 story on the console
+```
+
+Swagger flow: `GET /optimization/congestion?scenario=demo` (scan, nothing stored), `POST /optimization/runs` with `{}` (plans the demo concert and stores it), approve Route B, `POST /optimization/runs/{id}/simulate`, read the log. All results are simulation-based. Details, assumptions and validation steps: `docs/optimization_layer.md`.
+
 ## Usage
 
 Requires a PostgreSQL 17+ server. No extensions are needed. Locally this is the `postgres-db` Docker container on `127.0.0.1:5432`, using a dedicated `atox` database.
@@ -61,7 +74,7 @@ The ML layer can read the `ml_features` / `ml_features_od` views from Postgres, 
 - **Demand tables:** `station_demand_daily` (actual), `od_flows` (actual), `od_flows_15min` (synthetic, `slots smallint[96]`), `station_demand_15min` (synthetic arrays)
 - **Demand views:** `demand_observations`, `od_flows_15min_long`, `demand_hourly`, `station_load_15min`
 - **ML features (PRD 4.2):** views `ml_features` (per station) and `ml_features_od` (per OD pair)
-- **Later layers:** `predictions`, `recommendations`, `allocations`, `operations_log` (created empty)
+- **Later layers:** `predictions` (ML), `recommendations`, `allocations`, `operations_log`, `optimization_runs` and `walking_paths` (optimization layer)
 
 The 15-minute data is stored as one array row per station-day or OD-day (about 400 MB in total, against about 2 GB for one row per slot). When querying the views, filter on `service_date` and the station columns. Distances use `util.haversine_m(lat1, lon1, lat2, lon2)`. Slot start times use `util.slot_ts(service_date, slot)`.
 

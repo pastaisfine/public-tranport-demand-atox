@@ -1,5 +1,6 @@
 csv data/
 data/
+!src/atox_opt/data/
 .env
 .venv/
 __pycache__/

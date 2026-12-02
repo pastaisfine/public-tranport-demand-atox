@@ -86,7 +86,9 @@ All 15-minute "truth" is synthetic, so these numbers are **simulation-based, not
 
 ---
 
-## Part B. Shared understanding of the optimization layer (PRD 4.3). No code yet.
+## Part B. Shared understanding of the optimization layer (PRD 4.3). Now implemented: see `docs/optimization_layer.md`.
+
+> Update 2026-12-02: built as planned below, with these changes found while building: walking distances come from OpenStreetMap (flat 1.3x was wrong), the 1.5 km limit leaves only SP17 and SP18 as candidates (both on the Sri Petaling Line), so shared train capacity became an explicit assumption with a sensitivity table, and the demo crowd is the ML forecast of event 100 (`forecast_window`) rather than the data layer's synthetic numbers.
 
 ### B1. What it is
 

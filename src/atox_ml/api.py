@@ -7,12 +7,16 @@ the `predictions` table. `GET /live-demand` serves the cached forecast; if the c
 earlier slot (for example the scheduler was delayed) the endpoint refreshes it first, so every call
 returns the slot that contains the current clock time. Run with a single worker: each worker would
 start its own scheduler.
+
+The PRD 4.3 optimization router (`atox_opt.api`) is mounted on the same app under /optimization, so the
+dashboard has one base URL and the optimizer reuses the loaded forecast model.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -21,6 +25,7 @@ from typing import Callable
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from atox_ml import config as C
@@ -233,7 +238,8 @@ def build_response(svc: LiveService, snap: Snapshot, stale: bool, station_id: st
 
 # ----------------------------------------------------------------------------- app
 
-def create_app(service: LiveService | None = None, start_scheduler: bool = True) -> FastAPI:
+def create_app(service: LiveService | None = None, start_scheduler: bool = True,
+               include_optimization: bool = True) -> FastAPI:
     holder: dict[str, LiveService] = {}
 
     @asynccontextmanager
@@ -254,14 +260,21 @@ def create_app(service: LiveService | None = None, start_scheduler: bool = True)
         svc.stop()
 
     app = FastAPI(
-        title="Atox live demand forecast (PRD 4.2)",
-        version="1.0.0",
+        title="Atox demand forecast and passenger redistribution (PRD 4.2, 4.3)",
+        version="1.1.0",
         description=(
-            "Live 15-minute passenger demand per station with origin-destination splits, for the Klang Valley rail "
-            "and BRT network. Refreshed every 15 minutes by APScheduler.\n\n"
-            "**All figures are simulation-based forecasts** trained on synthetic 15-minute data; they are not "
-            "measurements and not real-world accuracy."),
+            "**/live-demand**: live 15-minute passenger demand per station with origin-destination splits, for the Klang "
+            "Valley rail and BRT network, refreshed every 15 minutes by APScheduler.\n\n"
+            "**/optimization**: congestion scan, recommended alternative stations (Google OR-Tools) and the human approval "
+            "workflow.\n\n"
+            "**All figures are simulation-based** (models trained on synthetic 15-minute data); they are not measurements "
+            "and not real-world accuracy. Nothing here controls real passengers."),
         lifespan=lifespan)
+    # Local dashboard development (React/Next.js or Vite). Override with CORS_ORIGINS="https://a.example,https://b.example".
+    origins = [o.strip() for o in os.environ.get(
+        "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173").split(",")
+        if o.strip()]
+    app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"], allow_headers=["*"])
 
     def svc_() -> LiveService:
         s = holder.get("svc") or service
@@ -308,6 +321,10 @@ def create_app(service: LiveService | None = None, start_scheduler: bool = True)
         s = svc_()
         metrics = json.loads(C.METRICS_PATH.read_text()) if C.METRICS_PATH.exists() else None
         return dict(meta=s.forecaster.bundle.meta, holdout_metrics=metrics)
+
+    if include_optimization:
+        from atox_opt.api import build_router
+        app.include_router(build_router(svc_))
 
     return app
 
